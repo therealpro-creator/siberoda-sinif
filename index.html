@@ -70,7 +70,7 @@ async def custom_site():
         __import__(__name__).__file__ = main
 
         # now make a prompt
-        msg  = "Haz\u0131r! Ba\u015flamak i\u00e7in ekrana dokunun"
+        msg  = "Ready to start ! Please click/touch page"
         platform.window.infobox.innerText = msg
         print("\n"*4, f"    * Waiting for media user engagement. {msg} *" , "\n"*4)
 
@@ -86,7 +86,7 @@ async def custom_site():
 
 
     def ui_callback(pkg):
-        platform.window.infobox.innerText = f"Y\u00fckleniyor: {pkg}"
+        platform.window.infobox.innerText = f"installing {pkg}"
 
     await shell.source(main, callback=ui_callback)
 
@@ -443,5 +443,20 @@ frameborder="1"
 
     </script>
 
+<script>
+(function () {
+    const kutu = document.getElementById("infobox");
+    const cevir = () => {
+        const metin = kutu.innerText;
+        if (metin.startsWith("Ready to start")) {
+            kutu.innerText = "Hazır! Başlamak için ekrana dokunun";
+        } else if (metin.startsWith("installing ")) {
+            kutu.innerText = "Yükleniyor: " + metin.slice("installing ".length);
+        }
+    };
+    new MutationObserver(cevir).observe(kutu, {childList: true, characterData: true, subtree: true});
+    cevir();
+})();
+</script>
 </body>
 </html>
