@@ -70,7 +70,7 @@ async def custom_site():
         __import__(__name__).__file__ = main
 
         # now make a prompt
-        msg  = "Hazır! Başlamak için ekrana dokunun"
+        msg  = "Haz\u0131r! Ba\u015flamak i\u00e7in ekrana dokunun"
         platform.window.infobox.innerText = msg
         print("\n"*4, f"    * Waiting for media user engagement. {msg} *" , "\n"*4)
 
@@ -86,7 +86,7 @@ async def custom_site():
 
 
     def ui_callback(pkg):
-        platform.window.infobox.innerText = f"Yükleniyor: {pkg}"
+        platform.window.infobox.innerText = f"Y\u00fckleniyor: {pkg}"
 
     await shell.source(main, callback=ui_callback)
 
