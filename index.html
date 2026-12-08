@@ -138,6 +138,102 @@ asyncio.run( custom_site() )
 
 --><script type="application/javascript">
 // END BLOCK
+// Büyük dosyaları küçük parçalar hâlinde indirir; kopan ya da takılan parçayı yeniden dener.
+// sinif_modu_web.py bu betiği sayfaya gömer ve ayarı doldurur. fetch ve XMLHttpRequest'in yalnız listedeki
+// dosyalara giden isteklerini değiştirir, gerisine dokunmaz.
+(function () {
+    const AYAR = {"boyut": 524288, "dosyalar": {"main.wasm": {"ad": "3cfb882de90f", "boy": 13447111}, "main.data": {"ad": "b068df4d59b0", "boy": 6668609}, "pygame_ce-2.5.7-cp312-cp312-wasm32_bi_emscripten.whl": {"ad": "4f2caa302059", "boy": 1527290}}};
+    const AYNI_ANDA = 3, PARCA_SURESI = 60000, EN_COK_DENEME = 40;
+    const asilFetch = window.fetch.bind(window);
+    const bekle = ms => new Promise(tamam => setTimeout(tamam, ms));
+    const sonuclar = {};
+    let inen = 0, acik = 0;
+    const sira = [];
+    const toplam = Object.values(AYAR.dosyalar).reduce((t, d) => t + d.boy, 0);
+
+    function yaz(metin) {
+        const kutu = document.getElementById("infobox");
+        if (kutu) kutu.innerText = metin;
+    }
+    function siradaki() {
+        while (acik < AYNI_ANDA && sira.length) {
+            acik++;
+            sira.shift()().finally(() => { acik--; siradaki(); });
+        }
+    }
+    async function birKez(adres, boy) {
+        const kes = new AbortController();
+        const saat = setTimeout(() => kes.abort(), PARCA_SURESI);
+        try {
+            const yanit = await asilFetch(adres, {signal: kes.signal});
+            if (!yanit.ok) throw new Error("HTTP " + yanit.status);
+            const veri = await yanit.arrayBuffer();
+            if (veri.byteLength !== boy) throw new Error("eksik parça");
+            return veri;
+        } finally {
+            clearTimeout(saat);
+        }
+    }
+    async function parca(adres, boy) {
+        for (let deneme = 1; ; deneme++) {
+            try {
+                const veri = await birKez(adres, boy);
+                inen += boy;
+                yaz("Yükleniyor: %" + Math.floor(100 * inen / toplam));
+                return veri;
+            } catch (hata) {
+                console.warn("parça yeniden denenecek", adres, deneme, String(hata));
+                if (deneme >= EN_COK_DENEME) {
+                    yaz("İnternet bağlantısı kurulamadı. Sayfayı yenileyin.");
+                    throw hata;
+                }
+                if (deneme >= 3) yaz("Bağlantı zayıf, yeniden deneniyor: %" + Math.floor(100 * inen / toplam));
+                await bekle(Math.min(1000 * deneme, 5000));
+            }
+        }
+    }
+    function indir(dosya) {
+        if (!sonuclar[dosya]) {
+            const {ad, boy} = AYAR.dosyalar[dosya];
+            const isler = [];
+            for (let i = 0; i * AYAR.boyut < boy; i++) {
+                const adres = new URL("cdn/parca/" + ad + "-" + i + ".wasm", document.baseURI).href;
+                const buBoy = Math.min(AYAR.boyut, boy - i * AYAR.boyut);
+                isler.push(new Promise((tamam, olmadi) => sira.push(() => parca(adres, buBoy).then(tamam, olmadi))));
+            }
+            sonuclar[dosya] = Promise.all(isler).then(parcalar => new Blob(parcalar, {
+                type: dosya.endsWith(".wasm") ? "application/wasm" : "application/octet-stream"}));
+            siradaki();
+        }
+        return sonuclar[dosya];
+    }
+    function hangisi(adres) {
+        const son = String(adres).split(/[?#]/)[0].split("/").pop();
+        return Object.prototype.hasOwnProperty.call(AYAR.dosyalar, son) ? son : null;
+    }
+
+    window.fetch = function (istek, secenek) {
+        const dosya = hangisi(istek && istek.url || istek);
+        if (!dosya) return asilFetch(istek, secenek);
+        return indir(dosya).then(blob => new Response(blob, {status: 200, headers: {"Content-Type": blob.type}}));
+    };
+    const asilOpen = XMLHttpRequest.prototype.open, asilSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (yontem, adres, eszamansiz) {
+        this._parcali = yontem === "GET" && eszamansiz !== false ? hangisi(adres) : null;
+        return asilOpen.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.send = function () {
+        if (!this._parcali) return asilSend.apply(this, arguments);
+        const tur = this.responseType;
+        indir(this._parcali).then(blob => {
+            asilOpen.call(this, "GET", URL.createObjectURL(blob), true);
+            this.responseType = tur;
+            asilSend.call(this);
+        });
+    };
+    // Dosyalar istenmeden indirmeye başla: hepsi nasılsa gerekecek.
+    for (const dosya of Object.keys(AYAR.dosyalar)) indir(dosya).catch(() => {});
+})();
 
 
 
